@@ -1,0 +1,6 @@
+# 让 /dev/uinput 对 input 组可写（以便创建虚拟手柄）。
+# 安装：
+#   sudo cp examples/99-uinput.rules /etc/udev/rules.d/
+#   sudo udevadm control --reload-rules && sudo udevadm trigger
+#   sudo usermod -aG input "$USER"   # 重新登录生效
+KERNEL=="uinput", MODE="0660", GROUP="input", OPTIONS+="static_node=uinput"

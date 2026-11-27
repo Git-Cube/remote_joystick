@@ -1,0 +1,29 @@
+{
+  "_comment": "接收端启动时自动读取本文件（当前目录或项目根目录）。每项可写 name（优先）、index（兜底）、invert；改完重启 recv 生效。deadzone 为 0 表示不做死区。",
+  "deadzone": 0,
+  "axes": {
+    "left_x": { "name": "lx", "index": 0 },
+    "left_y": { "name": "ly", "index": 1 },
+    "right_x": { "name": "rx", "index": 2 },
+    "right_y": { "name": "ry", "index": 3 },
+    "left_trigger": { "name": "lt", "index": 4 },
+    "right_trigger": { "name": "rt", "index": 5 }
+  },
+  "buttons": {
+    "a": { "name": "a", "index": 0 },
+    "b": { "name": "b", "index": 1 },
+    "x": { "name": "x", "index": 2 },
+    "y": { "name": "y", "index": 3 },
+    "lb": { "name": "lb", "index": 4 },
+    "rb": { "name": "rb", "index": 5 },
+    "back": { "name": "back", "index": 6 },
+    "start": { "name": "start", "index": 7 },
+    "guide": { "name": "guide", "index": 8 },
+    "ls": { "name": "ls", "index": 9 },
+    "rs": { "name": "rs", "index": 10 }
+  },
+  "dpad": {
+    "hat": { "name": "hat0", "index": 0 },
+    "threshold": 0.5
+  }
+}

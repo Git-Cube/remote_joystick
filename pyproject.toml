@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "remote-joystick"
+version = "0.1.0"
+description = "把游戏手柄数据通过局域网以 JSON 传输，并可映射为本地虚拟手柄"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = [
+    "pygame>=2.5",
+]
+
+[project.optional-dependencies]
+linux = ["evdev>=1.6"]
+windows = ["vgamepad>=0.1.0"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+rjs-send = "remote_joystick.cli:send_main"
+rjs-recv = "remote_joystick.cli:recv_main"
+
+[tool.setuptools.packages.find]
+include = ["remote_joystick*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

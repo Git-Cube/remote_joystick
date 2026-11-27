@@ -1,0 +1,8 @@
+# 基础依赖（发送端读取手柄）
+pygame>=2.5
+
+# Linux：evdev 输入后端 + /dev/uinput 虚拟手柄输出
+evdev>=1.6; sys_platform == "linux"
+
+# Windows：ViGEm 虚拟 Xbox 360 手柄（需要另装 ViGEmBus 驱动）
+vgamepad>=0.1.0; sys_platform == "win32"
