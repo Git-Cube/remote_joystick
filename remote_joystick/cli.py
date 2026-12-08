@@ -18,12 +18,13 @@ from .config import (
     find_mapping_file,
     load_mapping,
 )
-from .inputs import InputError, create_input, list_inputs
+from .inputs import InputDevice, InputError, create_input, list_inputs
 from .outputs import NullOutput, OutputError, create_output
 from .receiver import Receiver, start_http_server
 from .sender import Sender
 
 BROADCAST_ADDRESS = "255.255.255.255"
+_INPUT_RETRY_INTERVAL = 1.0  # 秒：等手柄重试间隔
 
 
 def _stderr(message: str) -> None:
@@ -79,12 +80,6 @@ def cmd_send(args: argparse.Namespace) -> int:
     stop = threading.Event()
     _install_stop_handlers(stop)
 
-    try:
-        device = create_input(args.input, args.device)
-    except InputError as exc:
-        _stderr(f"[info] {exc}")
-        return 1
-
     host = args.host or BROADCAST_ADDRESS
     sender = Sender(
         host=host,
@@ -98,27 +93,36 @@ def cmd_send(args: argparse.Namespace) -> int:
     )
 
     _stderr(f"[info] remote_joystick {__version__}")
-    _stderr(f"[info] 手柄: {device.describe()}")
-    _stderr(
-        "[info] 轴: " + (",".join(device.axis_names) or "-")
-        + " | 键: " + (",".join(device.button_names) or "-")
-        + " | 帽: " + (",".join(device.hat_names) or "-")
-    )
     _stderr(
         f"[info] 目标: udp://{sender.host}:{sender.port}  "
         f"频率 {args.hz:g} Hz  死区 {args.deadzone:g}"
     )
     # 打印 id，方便接收端用 --follow
     _stderr(f"[info] 发送端 id: {sender.id}")
+    if sender.host == BROADCAST_ADDRESS:
+        _stderr("[info] 使用局域网广播；若网络不稳定，建议用 --host <接收端IP> 直接指定。")
+    if args.print_out == "on":
+        _stderr("[info] 数据打印: 10 Hz（stdout）")
+
+    # 没有手柄也允许启动：每秒重试，插上后自动开始（热插拔）
+    device = _wait_for_input(
+        args.input, args.device, stop, hint="等待手柄连接中…插上后会自动开始（Ctrl+C 退出）"
+    )
+    if device is None:
+        sender.close()
+        return 0
+
+    _stderr(f"[info] 手柄: {device.describe()}")
+    _stderr(
+        "[info] 轴: " + (",".join(device.axis_names) or "-")
+        + " | 键: " + (",".join(device.button_names) or "-")
+        + " | 帽: " + (",".join(device.hat_names) or "-")
+    )
     if getattr(device, "is_gamecontroller", None) is False:
         _stderr(
             "[info] 注意: SDL 未把该设备识别为 GameController，"
             "已按通用 Joystick 读取（轴顺序可能不同，可改 mapping.json 调整）"
         )
-    if args.print_out == "on":
-        _stderr("[info] 数据打印: 10 Hz（stdout）")
-    if sender.host == BROADCAST_ADDRESS:
-        _stderr("[info] 使用局域网广播；若网络不稳定，建议用 --host <接收端IP> 直接指定。")
 
     exit_code = 0
     try:
@@ -129,8 +133,12 @@ def cmd_send(args: argparse.Namespace) -> int:
             except InputError as exc:
                 _stderr(f"[info] 手柄连接中断: {exc}")
                 device.close()
-                _stderr("[info] 等待手柄重新连接（Ctrl+C 退出）…")
-                device = _reopen_input(args.input, args.device, stop)
+                device = _wait_for_input(
+                    args.input,
+                    args.device,
+                    stop,
+                    hint="等待手柄重新连接…（Ctrl+C 退出）",
+                )
                 if device is None:
                     break
                 _stderr(f"[info] 手柄已重新连接: {device.describe()}")
@@ -149,15 +157,20 @@ def cmd_send(args: argparse.Namespace) -> int:
     return exit_code
 
 
-def _reopen_input(kind: str, device_spec: Any, stop: threading.Event):
+def _wait_for_input(
+    kind: str, device_spec: Any, stop: threading.Event, hint: str
+) -> InputDevice | None:
+    """等手柄可用；每秒重试一次，``stop`` 被置位时返回 ``None``。"""
+    hinted = False
     while not stop.is_set():
-        stop.wait(1.0)
-        if stop.is_set():
-            break
         try:
             return create_input(kind, device_spec)
-        except InputError:
-            continue
+        except InputError as exc:
+            if not hinted:
+                _stderr(f"[info] {exc}")
+                _stderr(f"[info] {hint}")
+                hinted = True
+            stop.wait(_INPUT_RETRY_INTERVAL)
     return None
 
 

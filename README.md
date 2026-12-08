@@ -177,7 +177,10 @@ python -m remote_joystick send --list
 | `--print` | `off` | `off` / `on`：同步打印发出的状态（单行，10 Hz） |
 | `--name` | 主机名 | 接收端显示的发送端名称 |
 
-`auto` 的规则：先用 pygame（SDL2，跨平台）；没有可用手柄时在 Linux 上退回 evdev。手柄中途拔掉会打印提示并每秒尝试重连。
+`auto` 的规则：先用 pygame（SDL2，跨平台）；没有可用手柄时在 Linux 上退回 evdev。
+
+**热插拔**：没插手柄也能启动，程序每秒重试，插上后自动开始；运行中拔掉会打印
+`手柄连接中断`，进入等待并自动重连（Ctrl+C 退出）。
 
 ### `recv`
 

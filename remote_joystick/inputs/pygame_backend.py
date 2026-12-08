@@ -48,7 +48,16 @@ def _init_sdl():
         pygame.display.init()  # 无头环境下 pygame.event.pump() 需要视频子系统
     except Exception:
         pass
+    # 重新枚举：热插拔后 SDL 的列表可能还是旧的，quit + init 强制刷新
+    try:
+        pygame.joystick.quit()
+    except Exception:
+        pass
     pygame.joystick.init()
+    try:
+        pygame.event.pump()  # 不泵事件的话，热插拔新增的设备不会出现在列表里
+    except Exception:
+        pass
     module = _controller_module()
     if module is not None:
         try:
@@ -67,6 +76,19 @@ def _controller_module():
     if not hasattr(controller, "get_count") or not hasattr(controller, "is_controller"):
         return None
     return controller
+
+
+def _controller_attached(handle: Any) -> bool:
+    """SDL 是否还持有这个控制器。
+
+    ``Controller.attached`` 在 pygame 里是**方法**（不是属性），直接 ``getattr``
+    会拿到方法对象（永远为真），必须真正调用才能检测到拔线。
+    """
+    value = getattr(handle, "attached", None)
+    try:
+        return bool(value() if callable(value) else value)
+    except Exception:
+        return False
 
 
 def _trigger(value: float) -> float:
@@ -205,6 +227,8 @@ class PygameInput(InputDevice):
         self._joystick = None
         self._using_controller = False
         self._button_constants: list[tuple[str, int]] = []
+        self._instance_id: int = -1
+        self._open_count: int = 0
 
         if self._controller is not None and self._controller.get_count() > 0:
             try:
@@ -217,6 +241,7 @@ class PygameInput(InputDevice):
     # ------------------------------------------------------------------ 打开设备
     def _open_controller(self) -> None:
         module = self._controller
+        pygame = self._pygame
         handle = module.Controller(self._index)
         handle.init()
         self._handle = handle
@@ -224,6 +249,8 @@ class PygameInput(InputDevice):
         self.is_gamecontroller = True
         self.name = handle.name or f"controller-{self._index}"
         self.guid = ""
+        self._instance_id = int(getattr(handle, "id", -1))
+        self._open_count = pygame.joystick.get_count()
         self.axis_names = ["lx", "ly", "rx", "ry", "lt", "rt"]
         self.button_names = list(PAD_BUTTONS)
         self.hat_names = ["hat0"]
@@ -238,6 +265,10 @@ class PygameInput(InputDevice):
     def _open_joystick(self) -> None:
         pygame = self._pygame
         pygame.joystick.init()
+        try:
+            pygame.event.pump()  # 刷新设备列表，否则刚插上的手柄看不到
+        except Exception:
+            pass
         if self._index >= pygame.joystick.get_count():
             raise InputError(
                 f"没有找到手柄（索引 {self._index}）。"
@@ -253,6 +284,8 @@ class PygameInput(InputDevice):
         self._using_controller = False
         self.is_gamecontroller = False
         self.name = joystick.get_name() or f"joystick-{self._index}"
+        self._instance_id = int(joystick.get_instance_id())
+        self._open_count = pygame.joystick.get_count()
         try:
             self.guid = joystick.get_guid() or ""
         except Exception:
@@ -274,15 +307,40 @@ class PygameInput(InputDevice):
             self._pygame.event.pump()
         except Exception:
             pass
+        if not self._device_present():
+            raise InputError("手柄已断开")
         if self._using_controller:
             return self._poll_controller()
         return self._poll_joystick()
+
+    def _device_present(self) -> bool:
+        """SDL 层面确认设备还在（热插拔检测）。"""
+        if self._using_controller:
+            return _controller_attached(self._handle)
+        joystick = self._joystick
+        if joystick is None:
+            return False
+        try:
+            if not joystick.get_init():
+                return False
+            count = self._pygame.joystick.get_count()
+            if count == 0:
+                return False
+            if count == self._open_count:
+                return True  # 数量没变，不每帧枚举
+            alive = {
+                self._pygame.joystick.Joystick(i).get_instance_id()
+                for i in range(count)
+            }
+        except Exception:
+            return True  # 查询本身失败时不误判为断开
+        return self._instance_id in alive
 
     def _poll_controller(self) -> InputSnapshot:
         module = self._controller
         pygame = self._pygame
         handle = self._handle
-        if handle is None or not getattr(handle, "attached", True):
+        if handle is None or not _controller_attached(handle):
             raise InputError("手柄已断开")
 
         try:

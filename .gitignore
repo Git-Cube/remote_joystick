@@ -10,3 +10,4 @@ recordings/
 .env
 .todo.txt
 tests/
+temp/
